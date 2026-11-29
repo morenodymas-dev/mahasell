@@ -138,3 +138,13 @@ Route::middleware(['auth', 'role:super_admin'])->prefix('admin')->name('admin.')
 });
 
 require __DIR__.'/auth.php';
+
+use Illuminate\Support\Facades\Response;
+
+Route::get('/storage/{path}', function ($path) {
+    $filePath = storage_path('app/public/' . $path);
+    if (!file_exists($filePath)) {
+        abort(404);
+    }
+    return Response::file($filePath);
+})->where('path', '.*');
