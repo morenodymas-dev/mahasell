@@ -26,42 +26,34 @@ class StoreController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:100|unique:stores,name',
+            'logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'description' => 'nullable|string|max:1000',
             'area_name' => 'required|string|max:150',
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
-            'payment_method_type' => 'required|in:prepaid_only,cod_only,flexible',
-            'bank_name' => 'nullable|string|max:100',
-            'bank_account_number' => 'nullable|string|max:50',
-            'bank_account_name' => 'nullable|string|max:100',
-            'qris_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'is_danusan' => 'nullable|boolean',
             'danusan_purpose' => 'nullable|string|max:255',
         ]);
 
-        $qrisPath = null;
-        if ($request->hasFile('qris_image')) {
-            $qrisPath = $request->file('qris_image')->store('qris', 'public');
+        $logoPath = null;
+        if ($request->hasFile('logo')) {
+            $logoPath = $request->file('logo')->store('store-logos', 'public');
         }
 
         Store::create([
             'user_id' => auth()->id(),
             'name' => $validated['name'],
             'slug' => Str::slug($validated['name']) . '-' . rand(100, 999),
+            'logo' => $logoPath,
             'description' => $validated['description'],
             'area_name' => $validated['area_name'],
             'latitude' => $validated['latitude'],
             'longitude' => $validated['longitude'],
-            'payment_method_type' => $validated['payment_method_type'],
-            'bank_name' => $validated['bank_name'],
-            'bank_account_number' => $validated['bank_account_number'],
-            'bank_account_name' => $validated['bank_account_name'],
-            'qris_image' => $qrisPath,
             'is_danusan' => $request->has('is_danusan'),
             'danusan_purpose' => $request->has('is_danusan') ? $validated['danusan_purpose'] : null,
         ]);
 
-        return redirect()->route('seller.store.index')->with('success', 'Toko & pengaturan pembayaran berhasil dibuat!');
+        return redirect()->route('seller.store.index')->with('success', 'Toko berhasil dibuat!');
     }
 
     public function update(Request $request)
@@ -73,42 +65,39 @@ class StoreController extends Controller
 
         $validated = $request->validate([
             'name' => 'required|string|max:100|unique:stores,name,' . $store->id,
+            'logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'description' => 'nullable|string|max:1000',
             'area_name' => 'required|string|max:150',
             'latitude' => 'required|numeric|between:-90,90',
             'longitude' => 'required|numeric|between:-180,180',
-            'payment_method_type' => 'required|in:prepaid_only,cod_only,flexible',
-            'bank_name' => 'nullable|string|max:100',
-            'bank_account_number' => 'nullable|string|max:50',
-            'bank_account_name' => 'nullable|string|max:100',
-            'qris_image' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'is_danusan' => 'nullable|boolean',
             'danusan_purpose' => 'nullable|string|max:255',
         ]);
 
-        $data = [
+        $logoPath = $store->logo;
+        if ($request->boolean('remove_logo')) {
+            if ($store->logo) {
+                Storage::disk('public')->delete($store->logo);
+            }
+            $logoPath = null;
+        } elseif ($request->hasFile('logo')) {
+            if ($store->logo) {
+                Storage::disk('public')->delete($store->logo);
+            }
+            $logoPath = $request->file('logo')->store('store-logos', 'public');
+        }
+
+        $store->update([
             'name' => $validated['name'],
+            'logo' => $logoPath,
             'description' => $validated['description'],
             'area_name' => $validated['area_name'],
             'latitude' => $validated['latitude'],
             'longitude' => $validated['longitude'],
-            'payment_method_type' => $validated['payment_method_type'],
-            'bank_name' => $validated['bank_name'],
-            'bank_account_number' => $validated['bank_account_number'],
-            'bank_account_name' => $validated['bank_account_name'],
             'is_danusan' => $request->has('is_danusan'),
             'danusan_purpose' => $request->has('is_danusan') ? $validated['danusan_purpose'] : null,
-        ];
+        ]);
 
-        if ($request->hasFile('qris_image')) {
-            if ($store->qris_image) {
-                Storage::disk('public')->delete($store->qris_image);
-            }
-            $data['qris_image'] = $request->file('qris_image')->store('qris', 'public');
-        }
-
-        $store->update($data);
-
-        return back()->with('success', 'Profil toko & pengaturan pembayaran berhasil diperbarui.');
+        return back()->with('success', 'Profil toko berhasil diperbarui.');
     }
 }

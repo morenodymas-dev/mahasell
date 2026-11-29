@@ -2,11 +2,26 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
 class Store extends Model
 {
-    protected $guarded = ['id'];
+    use HasFactory;
+
+    protected $fillable = [
+        'user_id',
+        'name',
+        'slug',
+        'logo',
+        'description',
+        'area_name',
+        'latitude',
+        'longitude',
+        'is_danusan',
+        'danusan_purpose',
+        'status',
+    ];
 
     public function user()
     {
@@ -16,15 +31,5 @@ class Store extends Model
     public function products()
     {
         return $this->hasMany(Product::class);
-    }
-
-    public function orders()
-    {
-        return $this->hasMany(Order::class);
-    }
-
-    public function reviews()
-    {
-        return $this->hasMany(Review::class);
     }
 }

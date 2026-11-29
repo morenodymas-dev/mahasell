@@ -6,86 +6,118 @@ use App\Http\Controllers\Controller;
 use App\Models\Category;
 use App\Models\Product;
 use App\Models\Store;
+use App\Models\User;
 use Illuminate\Http\Request;
 
 class HomeController extends Controller
 {
     public function index(Request $request)
     {
-        $categories = Category::all();
+        $categories = Category::orderBy('name')->get();
+        $lat = $request->query('lat');
+        $lng = $request->query('lng');
 
-        $lat =$request->input('lat');
-        $lng =$request->input('lng');
-        $radius =$request->input('radius'); // dalam km
+        $query = Product::with(['store', 'category', 'images'])
+            ->where('status', 'active')
+            ->where('stock', '>', 0)
+            ->whereHas('store', function ($q) {
+                $q->where(function ($sub) {
+                    $sub->where('status', '!=', 'suspended')
+                        ->orWhereNull('status');
+                });
+            });
 
-        $query = Product::with(['store', 'category'])
-            ->where('products.status', 'active')
-            ->where('products.stock', '>', 0)
-            ->join('stores', 'products.store_id', '=', 'stores.id')
-            ->where('stores.status', 'active')
-            ->select('products.*');
+        if ($request->filled('q')) {
+            $search = $request->q;
+            $query->where(function ($q) use ($search) {
+                $q->where('name', 'like', "%{$search}%")
+                  ->orWhere('description', 'like', "%{$search}%")
+                  ->orWhereHas('store', fn($s) => $s->where('name', 'like', "%{$search}%"));
+            });
+        }
 
-        // Jika pembeli mengaktifkan lokasi (GPS/Peta), hitung jarak Haversine langsung di MySQL
-        if ($lat && $lng) {$haversine = "(6371 * acos(cos(radians(?)) 
-                * cos(radians(stores.latitude)) 
-                * cos(radians(stores.longitude) - radians(?)) 
-                + sin(radians(?)) 
-                * sin(radians(stores.latitude))))";
+        if ($request->filled('category')) {
+            $query->whereHas('category', fn($c) => $c->where('slug', $request->category));
+        }
 
-            $query->selectRaw("{$haversine} AS distance", [$lat, $lng,$lat]);
+        if ($request->filled('condition')) {
+            $query->where('condition', $request->condition);
+        }
 
-            if ($radius) {
-                $query->having('distance', '<=',$radius);
-            }
+        if ($request->boolean('danusan')) {
+            $query->whereHas('store', fn($s) => $s->where('is_danusan', true));
+        }
 
-            $query->orderBy('distance', 'asc');
+        if ($lat && $lng) {
+            $query->join('stores', 'products.store_id', '=', 'stores.id')
+                ->select('products.*')
+                ->selectRaw(
+                    '(6371 * acos(cos(radians(?)) * cos(radians(COALESCE(stores.latitude, 0))) * cos(radians(COALESCE(stores.longitude, 0)) - radians(?)) + sin(radians(?)) * sin(radians(COALESCE(stores.latitude, 0))))) AS distance',
+                    [(float) $lat, (float) $lng, (float) $lat]
+                )
+                ->orderBy('distance', 'asc');
         } else {
             $query->latest('products.created_at');
         }
 
-        // Filter Pencarian Kata Kunci
-        if ($request->filled('q')) {
-            $keyword =$request->q;
-            $query->where(function ($q) use ($keyword) {
-                $q->where('products.name', 'like', "\%{$keyword}%")
-                  ->orWhere('products.description', 'like', "%{$keyword}%")
-                  ->orWhere('stores.area_name', 'like', "%{$keyword}%");
-            });
-        }
+        $products = $query->paginate(12)->withQueryString();
 
-        // Filter Kategori
-        if ($request->filled('category')) {
-            $query->where('products.category_id',$request->category);
-        }
+        $totalProducts = Product::where('status', 'active')
+            ->whereHas('store', fn($q) => $q->where('status', '!=', 'suspended')->orWhereNull('status'))
+            ->count();
 
-        // Filter Kondisi
-        if ($request->filled('condition')) {
-            $query->where('products.condition',$request->condition);
-        }
+        $totalUsers = User::where('role', 'user')->count();
 
-        // Filter Khusus Lapak Danusan
-        if ($request->boolean('danusan')) {$query->where('stores.is_danusan', true);
-        }
+        $stats = [
+            'products' => $totalProducts,
+            'users' => $totalUsers,
+        ];
 
-        $products =$query->paginate(12)->withQueryString();
-
-        return view('marketplace.index', compact('products', 'categories', 'lat', 'lng', 'radius'));
+        return view('marketplace.index', compact('products', 'categories', 'stats', 'totalProducts', 'totalUsers', 'lat', 'lng'));
     }
 
     public function show($slug)
     {
-        $product = Product::with(['store.reviews.reviewer', 'category'])
-            ->where('slug', $slug)
-            ->firstOrFail();
+        if ($slug instanceof Product) {
+            $product = $slug;
+        } else {
+            $product = Product::where('slug', $slug)
+                ->orWhere('id', $slug)
+                ->firstOrFail();
+        }
 
-        return view('marketplace.show', compact('product'));
+        $product->load(['store.user', 'category', 'images']);
+
+        $relatedProducts = Product::with(['store', 'category'])
+            ->where('id', '!=', $product->id)
+            ->where('status', 'active')
+            ->where('stock', '>', 0)
+            ->whereHas('store', fn($q) => $q->where('status', '!=', 'suspended')->orWhereNull('status'))
+            ->where('category_id', $product->category_id)
+            ->latest()
+            ->take(4)
+            ->get();
+
+        return view('marketplace.show', compact('product', 'relatedProducts'));
     }
 
     public function storeProfile($slug)
     {
-        $store = Store::with(['user', 'products' => function ($q) {$q->where('status', 'active')->latest();
-        }, 'reviews.reviewer'])->where('slug', $slug)->firstOrFail();
+        if ($slug instanceof Store) {
+            $store = $slug;
+        } else {
+            $store = Store::where('slug', $slug)
+                ->orWhere('id', $slug)
+                ->firstOrFail();
+        }
 
-        return view('marketplace.store_profile', compact('store'));
+        $store->load(['user']);
+        $products = $store->products()
+            ->with(['category', 'images'])
+            ->where('status', 'active')
+            ->latest()
+            ->get();
+
+        return view('marketplace.store', compact('store', 'products'));
     }
 }

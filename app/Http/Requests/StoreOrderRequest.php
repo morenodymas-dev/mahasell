@@ -14,8 +14,7 @@ class StoreOrderRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'quantity' => 'required|integer|min:1',
-            'selected_payment_method' => 'required|in:prepaid_escrow,cod_cash',
+            'quantity' => ['required', 'integer', 'min:1'],
         ];
     }
 }

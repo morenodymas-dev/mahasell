@@ -12,21 +12,16 @@ use Illuminate\Support\Str;
 
 class OrderService
 {
-    public function createOrder(int $buyerId, Product $product, int $quantity, string $paymentMethod): Order
+    public function createOrder(int $buyerId, Product $product, int $quantity): Order
     {
-        return DB::transaction(function () use ($buyerId, $product, $quantity, $paymentMethod) {
+        return DB::transaction(function () use ($buyerId, $product, $quantity) {
             $subtotal = $product->price * $quantity;
 
-            // Tentukan status pembayaran awal berdasarkan pilihan metode bayar
-            $paymentStatus = ($paymentMethod === 'prepaid_escrow') ? 'unpaid' : 'paid_cod';
-
             $order = Order::create([
-                'order_number' => 'ORD-' . strtoupper(Str::random(8)),
+                'order_number' => 'MHS-' . date('Ymd') . '-' . strtoupper(Str::random(5)),
                 'buyer_id' => $buyerId,
                 'store_id' => $product->store_id,
                 'total_price' => $subtotal,
-                'selected_payment_method' => $paymentMethod,
-                'payment_status' => $paymentStatus,
                 'status' => 'pending',
             ]);
 
@@ -44,12 +39,12 @@ class OrderService
                 $product->update(['status' => 'sold_out']);
             }
 
-            $this->logStatusChange($order, $buyerId, null, 'pending', 'Pesanan COD baru diajukan.');
+            $this->logStatusChange($order, $buyerId, null, 'pending', 'Pesanan COD diajukan oleh pembeli.');
 
             // Kirim notifikasi ke penjual
             $product->store->user->notify(new OrderStatusNotification(
                 $order,
-                "Pesanan baru ({$order->order_number}) untuk {$product->name} masuk ke toko Anda!"
+                "📦 Pesanan COD baru ({$order->order_number}) untuk produk {$product->name}!"
             ));
 
             return $order;

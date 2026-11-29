@@ -8,14 +8,10 @@ use Symfony\Component\HttpFoundation\Response;
 
 class CheckRole
 {
-    public function handle(Request $request, Closure $next, string ...$roles): Response
+    public function handle(Request $request, Closure $next): Response
     {
-        if (!auth()->check()) {
-            return redirect()->route('login');
-        }
-
-        if (!in_array(auth()->user()->role, $roles)) {
-            abort(403, 'Anda tidak memiliki akses ke halaman ini.');
+        if (!auth()->check() || auth()->user()->role !== 'super_admin') {
+            abort(403, 'Akses ditolak. Halaman ini khusus Super Admin Mahasell.');
         }
 
         return $next($request);
