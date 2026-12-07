@@ -77,7 +77,7 @@
             </a>
             <a href="{{ route('home', array_merge(request()->except('page'), ['danusan' => request('danusan') ? null : 1])) }}"
                class="shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold transition {{ request('danusan') ? 'bg-purple-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200 hover:border-purple-300' }}">
-                🎓 Danusan
+                🎓 Danus Saya
             </a>
             @foreach($categories as $cat)
                 <a href="{{ route('home', array_merge(request()->except('page'), ['category' => $cat->id])) }}"
